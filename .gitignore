@@ -1,0 +1,15 @@
+target/
+logs/
+*.log
+.DS_Store
+.idea/
+*.iml
+.vscode/
+node_modules/
+dist/
+web-vue/node_modules/
+web-react/node_modules/
+web-vue/dist/
+web-react/dist/
+.env
+.env.local

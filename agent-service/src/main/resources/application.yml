@@ -1,0 +1,35 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: agent-service
+
+app:
+  agent:
+    max-steps: 8
+    tool-timeout: 3s
+    max-tool-output-chars: 4000
+    approval-timeout: 10m
+  llm:
+    # 默认使用确定性的 Mock 模型，不配置 API Key 也能完整跑通演示
+    mock: true
+    base-url: https://api.deepseek.com
+    api-key: ${LLM_API_KEY:}
+    model: deepseek-chat
+    chat-path: /chat/completions
+    temperature: 0.2
+    timeout: 60s
+  services:
+    order-url: http://localhost:8081
+    payment-url: http://localhost:8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.incidentcopilot: INFO

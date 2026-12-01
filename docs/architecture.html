@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Incident Copilot 架构</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: rgba(17, 26, 46, 0.86);
+      --line: rgba(148, 163, 184, 0.18);
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --cyan: #7dd3fc;
+      --green: #6ee7b7;
+      --amber: #fbbf24;
+      --indigo: #a5b4fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 1600px;
+      height: 1000px;
+      color: var(--text);
+      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at 8% -8%, rgba(56, 189, 248, 0.2), transparent 34%),
+        radial-gradient(circle at 92% 0%, rgba(110, 231, 183, 0.13), transparent 30%),
+        var(--bg);
+    }
+    .canvas { padding: 40px 48px; }
+    h1 { margin: 0; font-size: 30px; letter-spacing: -0.02em; }
+    h1 span { color: var(--cyan); }
+    .subtitle { margin: 8px 0 0; color: var(--muted); font-size: 13px; letter-spacing: 0.03em; }
+    .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 26px; margin-top: 26px; }
+    .panel {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 24px 70px rgba(2, 6, 23, 0.38);
+    }
+    .frontends { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .node {
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      background: rgba(10, 16, 33, 0.72);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .node h3 { margin: 0 0 5px; font-size: 15px; }
+    .node p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+    .node.frontend { border-color: rgba(125, 211, 252, 0.28); background: rgba(56, 189, 248, 0.06); }
+    .node.gateway { margin-top: 14px; border-color: rgba(165, 180, 252, 0.3); background: rgba(129, 140, 248, 0.07); }
+    .node.agent { border-color: rgba(110, 231, 183, 0.3); background: rgba(52, 211, 153, 0.06); }
+    .node.business { border-color: rgba(251, 191, 36, 0.26); background: rgba(245, 158, 11, 0.05); }
+    .node.llm { border-color: rgba(165, 180, 252, 0.24); background: rgba(129, 140, 248, 0.05); }
+    .arrow { text-align: center; color: var(--muted); font-size: 11px; margin: 9px 0; letter-spacing: 0.05em; }
+    .arrow b { color: var(--cyan); font-weight: 600; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 4px; }
+    .column { display: flex; flex-direction: column; gap: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .chip {
+      font-size: 10px;
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(148, 163, 184, 0.08);
+      border-radius: 999px;
+      padding: 3px 7px;
+      white-space: nowrap;
+    }
+    .chip.green { color: var(--green); border-color: rgba(110, 231, 183, 0.24); background: rgba(52, 211, 153, 0.08); }
+    .chip.amber { color: var(--amber); border-color: rgba(251, 191, 36, 0.24); background: rgba(245, 158, 11, 0.08); }
+    .loop h2 { margin: 0 0 6px; font-size: 18px; }
+    .loop .hint { margin: 0 0 16px; color: var(--muted); font-size: 11.5px; }
+    .loop ol { margin: 0; padding-left: 0; list-style: none; counter-reset: step; }
+    .loop li {
+      counter-increment: step;
+      position: relative;
+      padding: 10px 0 10px 38px;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.12);
+      font-size: 12.5px;
+      color: #dbe6f5;
+      line-height: 1.5;
+    }
+    .loop li:last-child { border-bottom: 0; }
+    .loop li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 9px;
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #06111f;
+      background: linear-gradient(135deg, var(--cyan), var(--green));
+    }
+    .loop li small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+    .safety {
+      margin-top: 16px;
+      border: 1px solid rgba(251, 191, 36, 0.22);
+      background: rgba(245, 158, 11, 0.06);
+      border-radius: 13px;
+      padding: 13px 15px;
+    }
+    .safety h4 { margin: 0 0 7px; font-size: 12px; color: var(--amber); letter-spacing: 0.08em; }
+    .safety p { margin: 0; color: #cbd5e1; font-size: 11.5px; line-height: 1.6; }
+    .footer {
+      margin-top: 18px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .footer .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  </style>
+</head>
+<body>
+  <div class="canvas">
+    <h1>Incident <span>Copilot</span></h1>
+    <p class="subtitle">Spring Boot 3 + Spring Cloud Gateway + Vue3 / React + OpenAI-compatible LLM</p>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="frontends">
+          <div class="node frontend">
+            <h3>Vue 3 控制台</h3>
+            <p>事故列表 · SSE 推理时间线 · 审批卡片</p>
+          </div>
+          <div class="node frontend">
+            <h3>React 18 控制台</h3>
+            <p>同一事件流 · 另一种信息密度</p>
+          </div>
+        </div>
+
+        <div class="arrow">HTTP + <b>SSE</b> ↓</div>
+
+        <div class="node gateway">
+          <h3>Spring Cloud Gateway :8080</h3>
+          <p>统一入口 · CORS · 路由 /api/agent、/api/order、/api/payment</p>
+          <div class="chips">
+            <span class="chip">/api/agent/**</span>
+            <span class="chip">/api/order/**</span>
+            <span class="chip">/api/payment/**</span>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="column">
+            <div class="node agent">
+              <h3>agent-service :8083</h3>
+              <p>受约束的 ReAct 循环与事故状态机</p>
+              <div class="chips">
+                <span class="chip green">Agent Loop</span>
+                <span class="chip green">Tool Registry</span>
+                <span class="chip green">SSE Bus</span>
+                <span class="chip green">Approval Gate</span>
+              </div>
+            </div>
+            <div class="arrow">tool calling ↕</div>
+            <div class="node llm">
+              <h3>LLM Provider</h3>
+              <p>OpenAI 兼容接口 / 确定性 Mock（默认）</p>
+            </div>
+          </div>
+
+          <div class="column">
+            <div class="node business">
+              <h3>order-service :8081</h3>
+              <p>订单接口 · 指标 · 日志 · 故障注入</p>
+              <div class="chips">
+                <span class="chip amber">P99 / 5xx</span>
+                <span class="chip amber">Hikari 池</span>
+              </div>
+            </div>
+            <div class="node business">
+              <h3>payment-service :8082</h3>
+              <p>支付接口 · 慢调用 · 指标 · 日志</p>
+              <div class="chips">
+                <span class="chip amber">readTimeout</span>
+                <span class="chip amber">发布记录</span>
+              </div>
+            </div>
+            <div class="arrow">internal tools ↑</div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel loop">
+        <h2>一次事故的 7 个动作</h2>
+        <p class="hint">每一步都产生可回放事件，结论必须能追溯到工具返回。</p>
+        <ol>
+          <li>告警进入事故队列<small>webhook / demo 触发</small></li>
+          <li>LLM 决定下一步工具<small>health → metrics → logs → deploys → runbook</small></li>
+          <li>Tool Registry 执行<small>3s 硬超时 · 4k 输出截断 · 错误隔离</small></li>
+          <li>证据回填上下文<small>工具结果作为 tool message 继续推理</small></li>
+          <li>提交修复建议<small>propose_remediation，动作白名单</small></li>
+          <li>人工审批门<small>批准 / 拒绝 / 10 分钟超时</small></li>
+          <li>执行回滚并总结<small>继续观察 P99、5xx、连接池</small></li>
+        </ol>
+        <div class="safety">
+          <h4>安全边界</h4>
+          <p>只读工具自动执行；写动作只允许 ROLLBACK_DEPLOY / RESTART_SERVICE；所有写动作必须人工审批；完整事件流可审计。</p>
+        </div>
+      </aside>
+    </div>
+
+    <div class="footer">
+      <span class="dot"></span>
+      <span>18 个单元测试 · SSE 断线重放 · 不配置 API Key 也能离线跑通</span>
+    </div>
+  </div>
+</body>
+</html>
